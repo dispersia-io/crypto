@@ -11,6 +11,16 @@ use std::borrow::Cow;
 use wasm_bindgen::prelude::*;
 use x25519_dalek::{PublicKey, StaticSecret};
 
+/// Generates an X25519 secret from 32 bytes of OS randomness.
+///
+/// Equivalent to `StaticSecret::random_from_rng(OsRng)` from x25519-dalek 2.x; x25519-dalek 3.x
+/// expects a `rand_core` 0.10 RNG there, while the crate keeps `rand` 0.8 for `OsRng`.
+fn random_static_secret() -> StaticSecret {
+    let mut bytes = [0u8; 32];
+    OsRng.fill_bytes(&mut bytes);
+    StaticSecret::from(bytes)
+}
+
 #[derive(Serialize, Deserialize)]
 struct Payload<'a> {
     timestamp: u64,
@@ -142,7 +152,7 @@ impl Crypto {
             .as_ref()
             .ok_or_else(|| format_error("Encryption failed", "Missing public key"))?;
 
-        let ephemeral_secret = StaticSecret::random_from_rng(OsRng);
+        let ephemeral_secret = random_static_secret();
         let ephemeral_public = PublicKey::from(&ephemeral_secret);
         let shared_secret = ephemeral_secret.diffie_hellman(public_key);
 
@@ -284,7 +294,7 @@ impl Crypto {
     #[must_use]
     #[wasm_bindgen]
     pub fn generate_key_pair() -> KeyPair {
-        let secret = StaticSecret::random_from_rng(OsRng);
+        let secret = random_static_secret();
         let public = PublicKey::from(&secret);
 
         KeyPair {

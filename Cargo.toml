@@ -20,7 +20,7 @@ base64 = "0.21"
 serde = { version = "1.0", features = ["derive"] }
 getrandom = { version = "0.2", features = ["js"] }
 rand = "0.8"
-x25519-dalek = { version = "2.0", features = ["static_secrets"] }
+x25519-dalek = { version = "3.0", features = ["static_secrets"] }
 
 [dev-dependencies]
 wasm-bindgen-test = "0.3"
