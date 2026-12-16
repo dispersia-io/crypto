@@ -4919,25 +4919,25 @@ __metadata:
   linkType: hard
 
 "js-yaml@npm:^3.13.1":
-  version: 3.15.0
-  resolution: "js-yaml@npm:3.15.0"
+  version: 3.15.3
+  resolution: "js-yaml@npm:3.15.3"
   dependencies:
     argparse: "npm:^1.0.7"
     esprima: "npm:^4.0.0"
   bin:
     js-yaml: bin/js-yaml.js
-  checksum: 10/2fdf3a1453ed93a8e06d6ca8054c0bec145cf40ab51f305d1071736a03668b95e40f47cfd0239d7d50019b4780a18cdaca3c935def935594c9876964c49f1185
+  checksum: 10/991d492049f6cdc45809dbf2825761ff5fe3041d4faa7815cc631edc4a9dcb1a40ae9e376c8ccdf8f4b7fecb34490cfc6f29f0aceabf38159c1ae077f456d056
   languageName: node
   linkType: hard
 
 "js-yaml@npm:^4.1.0, js-yaml@npm:^4.1.1":
-  version: 4.3.0
-  resolution: "js-yaml@npm:4.3.0"
+  version: 4.3.3
+  resolution: "js-yaml@npm:4.3.3"
   dependencies:
     argparse: "npm:^2.0.1"
   bin:
     js-yaml: bin/js-yaml.js
-  checksum: 10/2bcec3a8118d7f744badeb04e14366578d234a736f353d41fe35d2305e4ce2409a8e041d277f07cd6bbc8aaa12128d650a68ce43247072519bede20962d2126f
+  checksum: 10/9ca248ec6f9ca5045a0bf5700945c317cc51c29d0a50fafa87ea2090603ca7203c08a7dfa625d78253d84aec3b5b6702ad1d3eea80a2442a75826c8405f2d150
   languageName: node
   linkType: hard
 
