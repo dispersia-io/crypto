@@ -4,12 +4,21 @@ use aes_gcm::{
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use bincode::Options;
-use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use wasm_bindgen::prelude::*;
 use x25519_dalek::{PublicKey, StaticSecret};
+
+/// Generates an X25519 secret from 32 bytes of OS randomness.
+///
+/// Equivalent to `StaticSecret::random_from_rng(OsRng)` from x25519-dalek 2.x: x25519-dalek 3.x
+/// expects a `rand_core` 0.10 RNG there, and the crate reads OS randomness through `getrandom`.
+fn random_static_secret() -> Result<StaticSecret, getrandom::Error> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes)?;
+    Ok(StaticSecret::from(bytes))
+}
 
 #[derive(Serialize, Deserialize)]
 struct Payload<'a> {
@@ -134,6 +143,7 @@ impl Crypto {
     ///
     /// Returns a `String` error representation if:
     /// - The `public_key` field is missing from the current `Crypto` context.
+    /// - The OS (or `crypto.getRandomValues` in JavaScript) cannot provide randomness.
     /// - Binary serialization of the structural payload fails due to encoding bounds.
     /// - The underlying hardware or software cryptographic layer fails to execute AES-256-GCM encryption.
     pub fn encrypt_native(&self, plain_text: &str) -> Result<String, String> {
@@ -142,18 +152,21 @@ impl Crypto {
             .as_ref()
             .ok_or_else(|| format_error("Encryption failed", "Missing public key"))?;
 
-        let ephemeral_secret = StaticSecret::random_from_rng(OsRng);
+        let ephemeral_secret = random_static_secret()
+            .map_err(|error| format_error("Random generation failed", error))?;
         let ephemeral_public = PublicKey::from(&ephemeral_secret);
         let shared_secret = ephemeral_secret.diffie_hellman(public_key);
 
         let mut hasher = Sha256::new();
         hasher.update(shared_secret.as_bytes());
         let aes_key_bytes = hasher.finalize();
-        let aes_key = Key::<Aes256Gcm>::from_slice(&aes_key_bytes);
+        let aes_key = Key::<Aes256Gcm>::try_from(aes_key_bytes.as_slice())
+            .map_err(|_| format_error("Encryption failed", "Invalid AES key length"))?;
 
         let mut nonce_bytes = [0u8; 12];
-        OsRng.fill_bytes(&mut nonce_bytes);
-        let nonce = Nonce::from_slice(&nonce_bytes);
+        getrandom::fill(&mut nonce_bytes)
+            .map_err(|error| format_error("Random generation failed", error))?;
+        let nonce = Nonce::from(nonce_bytes);
 
         let payload = Payload {
             timestamp: get_current_time_ms(),
@@ -164,9 +177,9 @@ impl Crypto {
             .serialize(&payload)
             .map_err(|error| format_error("Bincode serialization failed", error))?;
 
-        let cipher = Aes256Gcm::new(aes_key);
+        let cipher = Aes256Gcm::new(&aes_key);
         let ciphertext = cipher
-            .encrypt(nonce, payload_bytes.as_ref())
+            .encrypt(&nonce, payload_bytes.as_ref())
             .map_err(|error| format_error("AES encryption failed", error))?;
 
         let mut final_bytes = Vec::with_capacity(32 + nonce_bytes.len() + ciphertext.len());
@@ -222,12 +235,14 @@ impl Crypto {
         hasher.update(shared_secret.as_bytes());
         let aes_key_bytes = hasher.finalize();
 
-        let aes_key = Key::<Aes256Gcm>::from_slice(&aes_key_bytes);
-        let cipher = Aes256Gcm::new(aes_key);
-        let nonce = Nonce::from_slice(nonce_bytes);
+        let aes_key = Key::<Aes256Gcm>::try_from(aes_key_bytes.as_slice())
+            .map_err(|_| format_error("Decryption failed", "Invalid AES key length"))?;
+        let cipher = Aes256Gcm::new(&aes_key);
+        let nonce = Nonce::try_from(nonce_bytes)
+            .map_err(|_| format_error("Decryption failed", "Malformed nonce"))?;
 
         let decrypted_bytes = cipher
-            .decrypt(nonce, ciphertext)
+            .decrypt(&nonce, ciphertext)
             .map_err(|error| format_error("AES decryption failed", error))?;
 
         let payload: Payload = bincode_config()
@@ -281,10 +296,14 @@ impl Crypto {
     /// Generates a randomized, cryptographically secure X25519 asymmetric key pair.
     ///
     /// Both keys within the returned structure are serialized as Base64-encoded strings.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the OS (or `crypto.getRandomValues` in JavaScript) cannot provide randomness.
     #[must_use]
     #[wasm_bindgen]
     pub fn generate_key_pair() -> KeyPair {
-        let secret = StaticSecret::random_from_rng(OsRng);
+        let secret = random_static_secret().expect("OS randomness source is unavailable");
         let public = PublicKey::from(&secret);
 
         KeyPair {
