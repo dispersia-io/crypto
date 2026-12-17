@@ -159,11 +159,12 @@ impl Crypto {
         let mut hasher = Sha256::new();
         hasher.update(shared_secret.as_bytes());
         let aes_key_bytes = hasher.finalize();
-        let aes_key = Key::<Aes256Gcm>::from_slice(&aes_key_bytes);
+        let aes_key = Key::<Aes256Gcm>::try_from(aes_key_bytes.as_slice())
+            .map_err(|_| format_error("Encryption failed", "Invalid AES key length"))?;
 
         let mut nonce_bytes = [0u8; 12];
         OsRng.fill_bytes(&mut nonce_bytes);
-        let nonce = Nonce::from_slice(&nonce_bytes);
+        let nonce = Nonce::from(nonce_bytes);
 
         let payload = Payload {
             timestamp: get_current_time_ms(),
@@ -174,9 +175,9 @@ impl Crypto {
             .serialize(&payload)
             .map_err(|error| format_error("Bincode serialization failed", error))?;
 
-        let cipher = Aes256Gcm::new(aes_key);
+        let cipher = Aes256Gcm::new(&aes_key);
         let ciphertext = cipher
-            .encrypt(nonce, payload_bytes.as_ref())
+            .encrypt(&nonce, payload_bytes.as_ref())
             .map_err(|error| format_error("AES encryption failed", error))?;
 
         let mut final_bytes = Vec::with_capacity(32 + nonce_bytes.len() + ciphertext.len());
@@ -232,12 +233,14 @@ impl Crypto {
         hasher.update(shared_secret.as_bytes());
         let aes_key_bytes = hasher.finalize();
 
-        let aes_key = Key::<Aes256Gcm>::from_slice(&aes_key_bytes);
-        let cipher = Aes256Gcm::new(aes_key);
-        let nonce = Nonce::from_slice(nonce_bytes);
+        let aes_key = Key::<Aes256Gcm>::try_from(aes_key_bytes.as_slice())
+            .map_err(|_| format_error("Decryption failed", "Invalid AES key length"))?;
+        let cipher = Aes256Gcm::new(&aes_key);
+        let nonce = Nonce::try_from(nonce_bytes)
+            .map_err(|_| format_error("Decryption failed", "Malformed nonce"))?;
 
         let decrypted_bytes = cipher
-            .decrypt(nonce, ciphertext)
+            .decrypt(&nonce, ciphertext)
             .map_err(|error| format_error("AES decryption failed", error))?;
 
         let payload: Payload = bincode_config()
